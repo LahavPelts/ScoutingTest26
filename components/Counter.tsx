@@ -1,6 +1,5 @@
 import React from 'react';
-import { Paper, IconButton, Typography, Box } from '@mui/material';
-import AddIcon from '@mui/icons-material/Add';
+import { Paper, IconButton, Typography, ButtonBase } from '@mui/material';
 import RemoveIcon from '@mui/icons-material/Remove';
 
 interface CounterProps {
@@ -24,7 +23,8 @@ export const Counter: React.FC<CounterProps> = ({ label, value, onChange }) => {
         borderRadius: 2
       }}
     >
-      <Box 
+      <ButtonBase
+        aria-label={`${label}: ${value}. Tap to add one`}
         sx={{ 
           flexGrow: 1, 
           pl: 2, 
@@ -32,8 +32,9 @@ export const Counter: React.FC<CounterProps> = ({ label, value, onChange }) => {
           alignItems: 'center', 
           bgcolor: 'primary.main', 
           borderRadius: 1.5,
-          py: 1,
-          boxShadow: 1
+          py: 1.25,
+          boxShadow: 1,
+          touchAction: 'manipulation'
         }}
         onClick={() => onChange(value + 1)}
       >
@@ -43,10 +44,11 @@ export const Counter: React.FC<CounterProps> = ({ label, value, onChange }) => {
         <Typography variant="h6" sx={{ color: 'white', fontWeight: 'bold', ml: 'auto', mr: 2 }}>
           {value}
         </Typography>
-      </Box>
+      </ButtonBase>
 
       <IconButton 
         onClick={() => onChange(Math.max(0, value - 1))}
+        aria-label={`Take one off ${label}`}
         color="primary"
         sx={{ ml: 1, border: '1px solid', borderColor: 'divider' }}
       >

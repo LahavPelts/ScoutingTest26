@@ -1,29 +1,45 @@
 import React, { useState } from 'react';
-import { Box, Container, Fab, Chip, Tabs, Tab } from '@mui/material';
+import { Alert, Box, Container, Fab, Chip, Tabs, Tab } from '@mui/material';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import SaveIcon from '@mui/icons-material/Save';
 import { FormGenerator } from '../components/FormGenerator';
 import { useScouting } from '../context/ScoutingContext';
+import { missingInfo, newId } from '../services/entry';
 import { saveEntry } from '../services/storageService';
 
 interface ScouterViewProps {
-  onBack: () => void;
+  onSaved: (message: string) => void;
 }
 
-export const ScouterView: React.FC<ScouterViewProps> = ({ onBack }) => {
+export const ScouterView: React.FC<ScouterViewProps> = ({ onSaved }) => {
   const [tab, setTab] = useState(0);
+  const [problem, setProblem] = useState('');
   const { matchData, resetForm } = useScouting();
   
   const sections: ('Match' | 'Auto' | 'Teleop' | 'Endgame')[] = ['Match', 'Auto', 'Teleop', 'Endgame'];
 
+  const isLast = tab === sections.length - 1;
+
   const handleNext = () => {
-    if (tab < sections.length - 1) {
+    if (!isLast) {
       setTab(tab + 1);
-    } else {
-      // Submit
-      saveEntry({ ...matchData, id: crypto.randomUUID(), timestamp: Date.now() });
-      resetForm();
-      onBack();
+      return;
     }
+    const missing = missingInfo(matchData);
+    if (missing) {
+      setProblem(missing);
+      setTab(0);
+      return;
+    }
+    try {
+      saveEntry({ ...matchData, id: newId(), timestamp: Date.now() });
+    } catch {
+      // The form keeps its data, so nothing is lost
+      setProblem("This phone's storage is full or blocked. Export and clear old matches in Data Manager, then save again.");
+      return;
+    }
+    onSaved(`Saved match ${matchData.matchNumber}, team ${matchData.teamNumber}`);
+    resetForm();
   };
 
   return (
@@ -46,6 +62,9 @@ export const ScouterView: React.FC<ScouterViewProps> = ({ onBack }) => {
       </Box>
 
       <Container maxWidth="sm">
+        {problem && !(missingInfo(matchData) === '' && problem.startsWith('Enter')) && (
+          <Alert severity="error" sx={{ mt: 2 }}>{problem}</Alert>
+        )}
         <FormGenerator section={sections[tab]} />
       </Container>
 
@@ -53,6 +72,7 @@ export const ScouterView: React.FC<ScouterViewProps> = ({ onBack }) => {
       <Fab 
         color="secondary" 
         onClick={handleNext}
+        aria-label={isLast ? 'Save match' : `Go to ${sections[tab + 1]}`}
         sx={{ 
           position: 'fixed', 
           bottom: 24, 
@@ -60,7 +80,7 @@ export const ScouterView: React.FC<ScouterViewProps> = ({ onBack }) => {
           boxShadow: 4
         }}
       >
-        <ArrowForwardIcon />
+        {isLast ? <SaveIcon /> : <ArrowForwardIcon />}
       </Fab>
     </Box>
   );

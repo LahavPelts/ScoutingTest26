@@ -1,9 +1,9 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { ScoutEntry, TeamStats, CageType } from '../types';
-import { getEntries, importData } from '../services/storageService';
+import { TeamStats } from '../types';
+import { describeImport, getEntries, importEntries } from '../services/storageService';
+import { allTeamStats, autoPoints, teleopPoints } from '../services/stats';
 import { generateMockData } from '../services/mockData';
-import { fetchEPAData, StatboticsTeamYear } from '../services/apiService';
-import { ISRAEL_TEAMS, POINTS } from '../constants';
+import { fetchEPAData, TeamEpa } from '../services/apiService';
 import { 
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend, CartesianGrid, 
   ScatterChart, Scatter, ZAxis, 
@@ -13,7 +13,7 @@ import {
 import { 
     Box, AppBar, Toolbar, Typography, IconButton, Button, TextField, 
     Table, TableBody, TableCell, TableContainer, TableHead, TableRow, 
-    Paper, Chip, Switch, FormControlLabel, InputAdornment, Grid, Card, CardContent, Divider
+    Paper, Chip, Switch, FormControlLabel, InputAdornment, Grid, Card, CardContent, Divider, Snackbar
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import SearchIcon from '@mui/icons-material/Search';
@@ -45,114 +45,34 @@ const METRICS: { key: keyof TeamStats; label: string; color: string; group?: str
 
 export const Dashboard: React.FC<DashboardProps> = ({ onBack }) => {
   const [view, setView] = useState<'leaderboard' | 'analysis' | 'compare' | 'team_detail'>('leaderboard');
-  const [filterDefence, setFilterDefence] = useState(false); 
   const [useApiData, setUseApiData] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [visibleMetrics, setVisibleMetrics] = useState<Set<string>>(new Set());
   const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
   const [sortKey, setSortKey] = useState<keyof TeamStats>('avgOverall');
   const [sortDesc, setSortDesc] = useState(true);
-  const [epaData, setEpaData] = useState<Record<string, StatboticsTeamYear>>({});
-  const [loadingEpa, setLoadingEpa] = useState(false);
+  const [epaData, setEpaData] = useState<Record<string, TeamEpa>>({});
+  const [message, setMessage] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const entries = getEntries();
+  const [entries, setEntries] = useState(getEntries);
 
   useEffect(() => {
     if (useApiData && Object.keys(epaData).length === 0) {
-      setLoadingEpa(true);
-      fetchEPAData().then(data => {
-        setEpaData(data);
-        setLoadingEpa(false);
+      fetchEPAData().then(setEpaData).catch((error: Error) => {
+        setUseApiData(false);
+        setMessage(navigator.onLine ? error.message : 'Statbotics needs an internet connection');
       });
     }
   }, [useApiData, epaData]);
 
   const stats = useMemo(() => {
-    const teamMap: Record<string, ScoutEntry[]> = {};
-    entries.forEach(e => {
-      if (!teamMap[e.teamNumber]) teamMap[e.teamNumber] = [];
-      teamMap[e.teamNumber].push(e);
-    });
-
-    const calculatedStats: TeamStats[] = ISRAEL_TEAMS.map(team => {
-      const matches = teamMap[team] || [];
-      const count = matches.length;
-      const teamEpa = epaData[team];
-
-      let rawStats = { 
-        auto: 0, teleop: 0, l4: 0, l3: 0, l2: 0, l1: 0, 
-        proc: 0, net: 0, defSum: 0, defCount: 0, coralMade: 0, coralMissed: 0, algae: 0 
-      };
-      
-      if (count > 0) {
-        rawStats = matches.reduce((acc, m) => {
-          const matchCoral = (m.auto.l4 + m.auto.l3 + m.auto.l2 + m.auto.l1) + (m.teleop.l4 + m.teleop.l3 + m.teleop.l2 + m.teleop.l1);
-          const matchCoralMissed = m.auto.coralMissed + m.teleop.coralMissed;
-          const matchAlgae = (m.auto.processor + m.auto.net) + (m.teleop.processor + m.teleop.net);
-          const defRating = m.teleop.playedDefence ? m.endgame.defenceLevel : 0;
-          const defPlayed = m.teleop.playedDefence ? 1 : 0;
-
-          return {
-            auto: acc.auto + (m.auto.l4 * POINTS.AUTO.L4) + (m.auto.l3 * POINTS.AUTO.L3) + (m.auto.l2 * POINTS.AUTO.L2) + (m.auto.l1 * POINTS.AUTO.L1) + (m.auto.processor * POINTS.AUTO.PROCESSOR) + (m.auto.net * POINTS.AUTO.NET) + (m.auto.passedLine ? POINTS.AUTO.PASSED_LINE : 0),
-            teleop: acc.teleop + (m.teleop.l4 * POINTS.TELEOP.L4) + (m.teleop.l3 * POINTS.TELEOP.L3) + (m.teleop.l2 * POINTS.TELEOP.L2) + (m.teleop.l1 * POINTS.TELEOP.L1) + (m.teleop.processor * POINTS.TELEOP.PROCESSOR) + (m.teleop.net * POINTS.TELEOP.NET),
-            l4: acc.l4 + m.auto.l4 + m.teleop.l4,
-            l3: acc.l3 + m.auto.l3 + m.teleop.l3,
-            l2: acc.l2 + m.auto.l2 + m.teleop.l2,
-            l1: acc.l1 + m.auto.l1 + m.teleop.l1,
-            proc: acc.proc + m.auto.processor + m.teleop.processor,
-            net: acc.net + m.auto.net + m.teleop.net,
-            defSum: acc.defSum + defRating,
-            defCount: acc.defCount + defPlayed,
-            coralMade: acc.coralMade + matchCoral,
-            coralMissed: acc.coralMissed + matchCoralMissed,
-            algae: acc.algae + matchAlgae
-          };
-        }, rawStats);
-      }
-
-      const safeDiv = (n: number) => count === 0 ? 0 : n / count;
-      const coralAccuracy = (rawStats.coralMade + rawStats.coralMissed) > 0 ? (rawStats.coralMade / (rawStats.coralMade + rawStats.coralMissed)) * 100 : 0;
-      const avgDef = rawStats.defCount > 0 ? rawStats.defSum / rawStats.defCount : 0;
-
-      let avgAuto = safeDiv(rawStats.auto);
-      let avgTeleop = safeDiv(rawStats.teleop);
-      let avgTotal = avgAuto + avgTeleop;
-
-      if (useApiData && teamEpa) {
-        avgAuto = (avgAuto * 2 + teamEpa.epa_auto) / 3;
-        avgTeleop = (avgTeleop * 2 + teamEpa.epa_teleop) / 3;
-        avgTotal = avgAuto + avgTeleop;
-      }
-      
-      const overall = (avgAuto * 1.5) + avgTeleop + (safeDiv(rawStats.l4) * 5) + (avgDef * 2);
-
-      return {
-        teamNumber: team,
-        matchesPlayed: count,
-        avgTotalPoints: parseFloat(avgTotal.toFixed(1)),
-        avgAutoPoints: parseFloat(avgAuto.toFixed(1)),
-        avgTeleopPoints: parseFloat(avgTeleop.toFixed(1)),
-        avgOverall: parseFloat(overall.toFixed(1)),
-        avgCoral: parseFloat(safeDiv(rawStats.coralMade).toFixed(1)),
-        avgCoralAccuracy: parseFloat(coralAccuracy.toFixed(1)),
-        avgAlgae: parseFloat(safeDiv(rawStats.algae).toFixed(1)),
-        avgL4: parseFloat(safeDiv(rawStats.l4).toFixed(1)),
-        avgL3: parseFloat(safeDiv(rawStats.l3).toFixed(1)),
-        avgL2: parseFloat(safeDiv(rawStats.l2).toFixed(1)),
-        avgL1: parseFloat(safeDiv(rawStats.l1).toFixed(1)),
-        avgProcessor: parseFloat(safeDiv(rawStats.proc).toFixed(1)),
-        avgNet: parseFloat(safeDiv(rawStats.net).toFixed(1)),
-        avgDefenceRating: parseFloat(avgDef.toFixed(1)),
-        epaTotal: teamEpa ? parseFloat(teamEpa.epa_total.toFixed(1)) : undefined,
-        source: useApiData && teamEpa ? 'Hybrid' : 'Local'
-      };
-    });
-
-    return calculatedStats.filter(s => s.teamNumber.includes(searchTerm)).sort((a, b) => {
-      const valA = (a[sortKey] as number) || 0;
-      const valB = (b[sortKey] as number) || 0;
-      return sortDesc ? valB - valA : valA - valB;
-    });
+    return allTeamStats(entries, epaData, useApiData)
+      .filter(s => s.teamNumber.includes(searchTerm))
+      .sort((a, b) => {
+        const valA = (a[sortKey] as number) || 0;
+        const valB = (b[sortKey] as number) || 0;
+        return sortDesc ? valB - valA : valA - valB;
+      });
   }, [entries, useApiData, epaData, sortKey, sortDesc, searchTerm]);
 
   const activeMetrics = useMemo(() => {
@@ -163,15 +83,22 @@ export const Dashboard: React.FC<DashboardProps> = ({ onBack }) => {
     setSelectedTeams(prev => prev.includes(team) ? prev.filter(t => t !== team) : (prev.length < 8 ? [...prev, team] : prev));
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      importData(event.target?.result as string, 'json');
-      window.location.reload();
-    };
-    reader.readAsText(file);
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = [...(e.target.files ?? [])];
+    e.target.value = ''; // so choosing the same file again works
+    const total = { added: 0, alreadyHere: 0, unreadable: 0 };
+    try {
+      for (const file of files) {
+        const result = importEntries(await file.text());
+        total.added += result.added;
+        total.alreadyHere += result.alreadyHere;
+        total.unreadable += result.unreadable;
+      }
+      if (files.length) setMessage(describeImport(total));
+    } catch (error) {
+      setMessage((error as Error).message);
+    }
+    setEntries(getEntries());
   };
 
   if (view === 'compare' && selectedTeams.length > 0) {
@@ -259,7 +186,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onBack }) => {
     const teamEntries = entries.filter(e => e.teamNumber === teamNum).sort((a,b) => a.timestamp - b.timestamp);
     const chartData = teamEntries.map((e, idx) => ({ 
       match: `M${e.matchNumber}`, 
-      score: (e.auto.l4 * POINTS.AUTO.L4 + e.teleop.l4 * POINTS.TELEOP.L4) 
+      score: autoPoints(e) + teleopPoints(e)
     }));
 
     return (
@@ -340,9 +267,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onBack }) => {
                 </Typography>
             </Box>
             <Box>
-                 <IconButton onClick={() => fileInputRef.current?.click()} color="primary">
+                 <IconButton onClick={() => fileInputRef.current?.click()} color="primary" aria-label="Add matches from exported files">
                    <UploadIcon />
-                   <input type="file" ref={fileInputRef} hidden accept=".json" onChange={handleFileUpload} />
+                   <input type="file" ref={fileInputRef} hidden multiple accept=".json" onChange={handleFileUpload} />
                  </IconButton>
                  <Button variant="outlined" size="small" startIcon={<BoltIcon />} onClick={generateMockData} color="warning" sx={{ ml: 1 }}>
                    Mock
@@ -417,7 +344,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onBack }) => {
                     <TableCell 
                       key={m.key} 
                       align="right" 
-                      onClick={() => { setSortKey(m.key); setSortDesc(!sortDesc); }}
+                      onClick={() => { setSortDesc(sortKey === m.key ? !sortDesc : true); setSortKey(m.key); }}
                       sx={{ cursor: 'pointer', whiteSpace: 'nowrap', color: sortKey === m.key ? 'primary.main' : 'inherit' }}
                     >
                       {m.label} {sortKey === m.key && (sortDesc ? '↓' : '↑')}
@@ -447,6 +374,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onBack }) => {
           </TableContainer>
         )}
       </Box>
+
+      <Snackbar open={!!message} message={message} autoHideDuration={6000} onClose={() => setMessage('')} />
 
       {selectedTeams.length > 0 && (
         <Box sx={{ position: 'fixed', bottom: 16, left: '50%', transform: 'translateX(-50%)', zIndex: 10, display: 'flex', gap: 1 }}>
