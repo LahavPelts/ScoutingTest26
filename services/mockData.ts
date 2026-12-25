@@ -1,16 +1,20 @@
 
 import { ISRAEL_TEAMS } from '../constants';
-import { overwriteEntries } from './storageService';
+import { newId } from './entry';
+import { getEntries, overwriteEntries } from './storageService';
 import { ScoutEntry, MatchType, Alliance, StartPosition, CageType } from '../types';
 
 const getRandomInt = (min: number, max: number) => Math.floor(Math.random() * (max - min + 1)) + min;
 
-// Simple ID generator compatible with older browsers/contexts
-const generateId = () => {
-  return Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
-};
+const MOCK_COMMENT = 'Generated mock data';
 
+/** Replace everything on this device with sample data. Asks first if there are real matches. */
 export const generateMockData = () => {
+  const real = getEntries().filter((entry) => entry.endgame.comments !== MOCK_COMMENT).length;
+  if (real && !window.confirm(`Sample data will replace the ${real} real ${real === 1 ? 'match' : 'matches'} saved on this device. Export them first if you need them. Replace them?`)) {
+    return;
+  }
+
   // 1. Build all data in memory first
   const allEntries: ScoutEntry[] = [];
   
@@ -47,7 +51,7 @@ export const generateMockData = () => {
       const defenceLevel = playedDefence ? getRandomInt(2, 5) : 0;
 
       const entry: ScoutEntry = {
-        id: generateId(),
+        id: newId(),
         matchType: MatchType.QUALIFICATION,
         matchNumber: (matchCounter++).toString(),
         teamNumber: team,
@@ -82,7 +86,7 @@ export const generateMockData = () => {
           scouterLevel: 5,
           cage: cage,
           disabled: Math.random() > 0.95, 
-          comments: "Generated mock data"
+          comments: MOCK_COMMENT
         }
       };
       

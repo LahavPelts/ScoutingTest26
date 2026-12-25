@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { 
   createTheme, ThemeProvider, CssBaseline, Box, Paper, Typography, 
   Button, Drawer, List, ListItem, ListItemButton, ListItemIcon, ListItemText, Divider,
-  IconButton, AppBar, Toolbar, Breadcrumbs, Link
+  IconButton, AppBar, Toolbar, Breadcrumbs, Link, Snackbar
 } from '@mui/material';
 import MenuIcon from '@mui/icons-material/Menu';
 import AssessmentIcon from '@mui/icons-material/Assessment';
@@ -11,9 +11,9 @@ import StorageIcon from '@mui/icons-material/Storage';
 import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import HistoryIcon from '@mui/icons-material/History';
 import { ScoutingProvider } from './context/ScoutingContext';
-import { FormWizard } from './views/FormWizard';
 import { Dashboard } from './views/Dashboard';
 import { ScouterView } from './views/ScouterView';
+import { DataManager } from './views/DataManager';
 
 const theme = createTheme({
   palette: {
@@ -29,13 +29,15 @@ const theme = createTheme({
 });
 
 function App() {
-  const [view, setView] = useState<'home' | 'scouter' | 'dashboard' | 'history' | 'data'>('home');
+  const [view, setView] = useState<'home' | 'scouter' | 'dashboard' | 'data'>('home');
+  const [message, setMessage] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
 
   const renderContent = () => {
     switch(view) {
-      case 'scouter': return <ScouterView onBack={() => setView('home')} />;
+      case 'scouter': return <ScouterView onSaved={(text) => { setMessage(text); setView('home'); }} />;
       case 'dashboard': return <Dashboard onBack={() => setView('home')} />;
+      case 'data': return <DataManager />;
       default: return <HomeView setView={setView} />;
     }
   };
@@ -68,16 +70,16 @@ function App() {
               <List>
                 {[
                   { text: 'Scouter', icon: <AssignmentIcon />, view: 'scouter' },
-                  { text: 'My Forms', icon: <HistoryIcon />, view: 'history' },
+                  { text: 'My Forms', icon: <HistoryIcon />, view: null },
                   { text: 'Dashboard', icon: <AssessmentIcon />, view: 'dashboard' },
-                  { text: 'Achievements', icon: <EmojiEventsIcon />, view: 'achievements' },
+                  { text: 'Achievements', icon: <EmojiEventsIcon />, view: null },
                   { text: 'Data Manager', icon: <StorageIcon />, view: 'data' },
                 ].map((item) => (
                   /* Updated to MUI v5 recommended pattern: ListItem with disablePadding + ListItemButton */
                   <ListItem disablePadding key={item.text}>
-                    <ListItemButton onClick={() => { setView(item.view as any); setMenuOpen(false); }}>
+                    <ListItemButton disabled={!item.view} onClick={() => { setView(item.view as any); setMenuOpen(false); }}>
                       <ListItemIcon>{item.icon}</ListItemIcon>
-                      <ListItemText primary={item.text} />
+                      <ListItemText primary={item.text} secondary={item.view ? undefined : 'Not built yet'} />
                     </ListItemButton>
                   </ListItem>
                 ))}
@@ -88,6 +90,7 @@ function App() {
           <Box sx={{ flex: 1 }}>
             {renderContent()}
           </Box>
+          <Snackbar open={!!message} message={message} autoHideDuration={4000} onClose={() => setMessage('')} />
         </Box>
       </ThemeProvider>
     </ScoutingProvider>

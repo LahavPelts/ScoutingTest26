@@ -2,7 +2,9 @@ import React from 'react';
 import { Box, Typography, Switch, FormControlLabel, TextField, MenuItem, Stack } from '@mui/material';
 import { GAME_CONFIG, FieldConfig } from '../config/gameConfig';
 import { useScouting } from '../context/ScoutingContext';
-import { DualCounter } from './DualCounter';
+import { getByPath } from '../services/entry';
+import { Counter } from './Counter';
+import { StarRating } from './StarRating';
 import { PositionSelector } from './PositionSelector';
 
 interface FormGeneratorProps {
@@ -13,31 +15,31 @@ export const FormGenerator: React.FC<FormGeneratorProps> = ({ section }) => {
   const { matchData, updateByPath } = useScouting();
   const fields = GAME_CONFIG.filter(f => f.section === section);
 
-  const getValue = (path: string) => {
-    const parts = path.split('.');
-    let current: any = matchData;
-    for (const part of parts) {
-      if (!current) return undefined;
-      current = current[part];
-    }
-    return current;
-  };
-
   const renderField = (field: FieldConfig) => {
-    const val = getValue(field.path);
+    const val = getByPath(matchData, field.path);
 
     switch (field.type) {
       case 'number':
         return (
-          <Box key={field.id} sx={{ mb: 2 }}>
-            <DualCounter 
-              label={field.label}
-              made={val || 0}
-              missed={0} // Config could be expanded to support linked misses
-              onChangeMade={(v) => updateByPath(field.path, v)}
-              onChangeMissed={() => {}} 
-            />
-          </Box>
+          <Counter key={field.id} label={field.label} value={val || 0} onChange={(v) => updateByPath(field.path, v)} />
+        );
+      case 'digits':
+        return (
+          <TextField
+            key={field.id}
+            label={field.label}
+            value={val || ''}
+            onChange={(e) => updateByPath(field.path, e.target.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 5))}
+            fullWidth
+            margin="normal"
+            autoComplete="off"
+            inputProps={{ inputMode: 'numeric' }}
+            sx={{ bgcolor: 'background.paper' }}
+          />
+        );
+      case 'rating':
+        return (
+          <StarRating key={field.id} label={field.label} value={val || 0} onChange={(v) => updateByPath(field.path, v)} />
         );
       case 'boolean':
         return (
@@ -60,7 +62,7 @@ export const FormGenerator: React.FC<FormGeneratorProps> = ({ section }) => {
             margin="normal"
             size="small"
           >
-            {field.options?.map(opt => <MenuItem key={opt} value={opt}>{opt}</MenuItem>)}
+            {field.options?.map(opt => <MenuItem key={opt.value} value={opt.value}>{opt.label}</MenuItem>)}
           </TextField>
         );
       case 'position':
